@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sample_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-development-only}
+      POSTGRES_DB: ${POSTGRES_DB:-sample_db}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - sample-postgres:/var/lib/postgresql/data
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment: &app-environment
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://sample_user:local-development-only@postgres:5432/sample_db}
+      SAMPLE_TENANT_PUBLIC_ID: ${SAMPLE_TENANT_PUBLIC_ID:-11111111-1111-4111-8111-111111111111}
+      SAMPLE_TENANT_TOKEN: ${SAMPLE_TENANT_TOKEN:-local-example-webhook-token}
+      QUEUE_MAX_ATTEMPTS: ${QUEUE_MAX_ATTEMPTS:-3}
+      RETRY_BASE_SECONDS: ${RETRY_BASE_SECONDS:-5}
+      STALE_AFTER_SECONDS: ${STALE_AFTER_SECONDS:-120}
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-1}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    build: .
+    command: ["python", "-m", "app.db.seed"]
+    environment: *app-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    build: .
+    environment: *app-environment
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker.main"]
+    environment: *app-environment
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  sample-postgres:
+

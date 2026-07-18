@@ -1,0 +1,41 @@
+rules:
+  - id: python-bare-except
+    languages: [python]
+    severity: ERROR
+    message: Bare except hides failures.
+    pattern: |
+      try:
+        ...
+      except:
+        ...
+
+  - id: python-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: Dynamic code execution is not allowed.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: python-shell-true
+    languages: [python]
+    severity: ERROR
+    message: Shell execution is not allowed.
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+
+  - id: python-tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: TLS verification must remain enabled.
+    pattern-either:
+      - pattern: httpx.$CLIENT(..., verify=False, ...)
+      - pattern: requests.$FUNC(..., verify=False, ...)
+
+  - id: python-http-client-without-timeout
+    languages: [python]
+    severity: WARNING
+    message: Outbound HTTP clients require an explicit timeout.
+    patterns:
+      - pattern: httpx.AsyncClient(...)
+      - pattern-not: httpx.AsyncClient(..., timeout=..., ...)
+
